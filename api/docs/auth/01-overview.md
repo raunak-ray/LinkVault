@@ -73,7 +73,7 @@ Key invariants:
 - The raw refresh token is **never stored**. Only its bcrypt hash is kept, so a DB leak cannot be replayed to forge sessions.
 - `revoked_at` is set, never deleted — revocation history is preserved for reuse detection.
 - Deleting a user cascades to their session rows (`ON DELETE CASCADE`).
-- Accounts are **soft deleted** (`deleted_at` set, row kept); deleted users are invisible to login and lookups. See the [users docs](../users/01-overview.md).
+- Accounts are **hard deleted**: the user row and everything it owns are removed, which cascades to their session rows. See the [users docs](../users/01-overview.md).
 
 ## Token lifecycle
 

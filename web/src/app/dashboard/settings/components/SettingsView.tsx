@@ -42,6 +42,7 @@ export default function SettingsView() {
   const deleteMut = useMutation({
     mutationFn: () => userApi.deleteMe(),
     onSuccess: async () => {
+      setDeleteOpen(false);
       toast.success("Account deleted", "Your vault was removed.");
       await logout();
     },

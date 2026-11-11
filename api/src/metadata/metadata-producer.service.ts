@@ -8,6 +8,7 @@ import {
   METADATA_QUEUE,
 } from './constants';
 import { MetadataJobData } from './interfaces/metadata-job.interface';
+import { MetadataProcessor } from './metadata.processor';
 
 @Injectable()
 export class MetadataProducerService {
@@ -15,6 +16,7 @@ export class MetadataProducerService {
 
   constructor(
     @InjectQueue(METADATA_QUEUE) private readonly queue: Queue<MetadataJobData>,
+    private readonly processor: MetadataProcessor,
   ) {}
 
   async enqueueExtraction(job: MetadataJobData): Promise<void> {
@@ -23,5 +25,7 @@ export class MetadataProducerService {
     this.logger.log(
       `Enqueued metadata extraction for link ${job.linkId} (${job.url})`,
     );
+
+    await this.processor.resumeWorker();
   }
 }

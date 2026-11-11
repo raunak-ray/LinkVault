@@ -25,8 +25,6 @@ export class UsersController {
   @ResponseMessage('Account deleted successfully')
   @Delete('me')
   async deleteMe(@CurrentUser('sub') sub: string) {
-    await this.userService.softDelete(sub);
-
-    return null;
+    return await this.userService.deleteAccount(sub);
   }
 }

@@ -35,8 +35,7 @@ export default function DeleteAccountModal({
             Every link you saved will be deleted from the database.
           </ConfirmListItem>
           <ConfirmListItem>
-            Every collection, including your favourites and tags, will be
-            removed.
+            Every collection you created will be removed with them.
           </ConfirmListItem>
           <ConfirmListItem>
             {email ? (

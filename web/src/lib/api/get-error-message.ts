@@ -1,6 +1,12 @@
 import axios from "axios";
 import type { ApiErrorResponse } from "@/types";
 
+/** HTTP status of a failed request, or `undefined` when there was no response. */
+export function getErrorStatus(error: unknown): number | undefined {
+  if (axios.isAxiosError(error)) return error.response?.status;
+  return undefined;
+}
+
 export function getErrorMessage(
   error: unknown,
   fallback = "Something went wrong. Please try again.",

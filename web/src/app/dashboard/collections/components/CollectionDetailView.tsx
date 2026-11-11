@@ -1,6 +1,5 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Link2, Pencil, Search, Trash2 } from "lucide-motion";
 import { DynamicIcon } from "lucide-react/dynamic";
 import { useRouter } from "next/navigation";
@@ -19,7 +18,6 @@ import EditCollectionModal from "./EditCollectionModal";
 
 export default function CollectionDetailView({ id }: { id: string }) {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const { data: collectionRes, isLoading, isError } = useGetCollectionById(id);
   const collection = collectionRes?.data;
 
@@ -89,9 +87,7 @@ export default function CollectionDetailView({ id }: { id: string }) {
   const handleDelete = () => {
     deleteCollection(collection.id, {
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["collections"] });
-        queryClient.invalidateQueries({ queryKey: ["links"] });
-        queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+        setDeleteOpen(false);
         router.push("/dashboard/collections");
       },
     });

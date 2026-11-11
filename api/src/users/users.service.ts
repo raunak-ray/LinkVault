@@ -1,23 +1,32 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { eq, and, isNull } from 'drizzle-orm';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { type Cache } from 'cache-manager';
 import { DbProvider } from 'src/db/db.provider';
-import { Collection, User } from 'src/db/schema';
+import { Collection, Link, RefreshToken, User } from 'src/db/schema';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { RefreshTokenService } from 'src/auth/services/refresh-token.service';
 import { DEFAULT_COLLECTION } from 'src/collections/constants';
+import {
+  deleteCacheByPrefix,
+  safeCacheDel,
+} from 'src/common/utils/cache.utils';
+import { DASHBOARD_CACHE_KEY } from 'src/dashboard/dashboard.cache';
+import { LINK_LIST_CACHE_KEY_PREFIX } from 'src/links/links.cache';
+import { COLLECTION_LIST_PREFIX } from 'src/collections/collection.cache';
 
 @Injectable()
 export class UsersService {
   private readonly logger = new Logger(UsersService.name);
   constructor(
     private readonly dbProvider: DbProvider,
-    private readonly refreshTokenService: RefreshTokenService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
 
   async findByEmail(email: string) {
@@ -70,7 +79,7 @@ export class UsersService {
 
     if (!user) {
       this.logger.warn(`Profile update blocked: user not found (id: ${id})`);
-      throw new NotFoundException(`User with id ${id} not found`);
+      throw new NotFoundException('User not found');
     }
 
     const hasUpdates = Object.values(input).some(
@@ -90,32 +99,102 @@ export class UsersService {
 
     if (!updatedUser) {
       this.logger.warn(`Profile update blocked: user not found (id: ${id})`);
-      throw new NotFoundException(`User with id ${id} not found`);
+      throw new NotFoundException('User not found');
     }
 
     this.logger.log(`Profile updated (id: ${id})`);
     return this.mapUser(updatedUser);
   }
 
-  async softDelete(id: string) {
+  /**
+   * Permanently removes the account and everything it owns.
+   *
+   * The order inside the transaction is load-bearing: `tbl_links` references
+   * `tbl_collection` (no action) and both reference `tbl_user` (no action),
+   * so links have to go first, then collections, then the user row.
+   * `tbl_link_metadata` cascades from `tbl_links` and `tbl_refresh_token`
+   * cascades from `tbl_user`.
+   *
+   * Deleting the user row is what frees the email for re-registration — a
+   * soft delete left the unique `tbl_user.email` constraint occupied, so the
+   * address could never be used again even though the UI promised it would be.
+   */
+  async deleteAccount(id: string) {
     const user = await this.findById(id);
 
     if (!user) {
       this.logger.warn(
         `Account delete blocked: user not found or already deleted (id: ${id})`,
       );
-      return;
+      return { deletedLinks: 0, deletedCollections: 0 };
     }
 
-    await this.dbProvider.db
-      .update(User)
-      .set({ deleted_at: new Date() })
-      .where(and(isNull(User.deleted_at), eq(User.id, id)))
-      .returning();
+    const { deletedLinks, deletedCollections } =
+      await this.dbProvider.db.transaction(async (t) => {
+        const removedLinks = await t
+          .delete(Link)
+          .where(eq(Link.user_id, id))
+          .returning({ id: Link.id });
 
-    await this.refreshTokenService.revokeAllForUser(id);
+        const removedCollections = await t
+          .delete(Collection)
+          .where(eq(Collection.user_id, id))
+          .returning({ id: Collection.id });
 
-    this.logger.log(`Account deleted (id: ${id})`);
+        await t.delete(RefreshToken).where(eq(RefreshToken.user_id, id));
+
+        await t.delete(User).where(eq(User.id, id));
+
+        return {
+          deletedLinks: removedLinks.length,
+          deletedCollections: removedCollections.length,
+        };
+      });
+
+    // The cached entries are keyed by user id. If the email is registered
+    // again they must not resurface the previous owner's data.
+    await this.clearUserCache(id);
+
+    this.logger.log(
+      `Account deleted (id: ${id}) with ${deletedLinks} link(s) and ${deletedCollections} collection(s)`,
+    );
+
+    return { deletedLinks, deletedCollections };
+  }
+
+  private async clearUserCache(userId: string): Promise<void> {
+    await Promise.all([
+      deleteCacheByPrefix(
+        this.cacheManager,
+        `link:${userId}:`,
+        this.logger,
+        'links:single:invalidate',
+      ),
+      deleteCacheByPrefix(
+        this.cacheManager,
+        `${LINK_LIST_CACHE_KEY_PREFIX}:${userId}:`,
+        this.logger,
+        'links:list:invalidate',
+      ),
+      deleteCacheByPrefix(
+        this.cacheManager,
+        `collection:${userId}:`,
+        this.logger,
+        'collections:single:invalidate',
+      ),
+      deleteCacheByPrefix(
+        this.cacheManager,
+        `${COLLECTION_LIST_PREFIX}:${userId}:`,
+        this.logger,
+        'collections:list:invalidate',
+      ),
+      safeCacheDel(
+        this.cacheManager,
+        DASHBOARD_CACHE_KEY(userId),
+        this.logger,
+        'dashboard',
+      ),
+    ]);
   }
 
   mapUser(user: typeof User.$inferSelect) {

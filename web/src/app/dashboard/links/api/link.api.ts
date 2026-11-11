@@ -50,7 +50,7 @@ export const linkApi = {
   },
 
   delete: async (id: string) => {
-    const response = await api.delete<ApiSuccessResponse<LinkResponse>>(
+    const response = await api.delete<ApiSuccessResponse<{ id: string }>>(
       `/links/${id}`,
     );
     return response.data;

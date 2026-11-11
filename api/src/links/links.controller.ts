@@ -78,8 +78,6 @@ export class LinksController {
   @Delete(':id')
   @ResponseMessage('Link deleted successfully')
   async remove(@Param('id') id: string, @CurrentUser('sub') sub: string) {
-    await this.linksService.delete(sub, id);
-
-    return null;
+    return await this.linksService.delete(sub, id);
   }
 }

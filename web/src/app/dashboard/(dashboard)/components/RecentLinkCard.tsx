@@ -43,7 +43,11 @@ export default function RecentLinkCard({ link }: { link: LinkResponse }) {
   const { toast } = useToast();
 
   const handleDelete = () => {
-    deleteLink(link.id);
+    deleteLink(link.id, {
+      // Close the dialog on success. Leaving it open over an item that is
+      // already gone reads as a broken flow.
+      onSuccess: () => setDeleteOpen(false),
+    });
   };
 
   const handleCopy = async () => {

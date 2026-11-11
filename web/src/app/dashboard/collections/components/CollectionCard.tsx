@@ -1,6 +1,5 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Pencil, Trash2 } from "lucide-motion";
 import { DynamicIcon } from "lucide-react/dynamic";
 import { motion, useReducedMotion } from "motion/react";
@@ -59,7 +58,6 @@ export default function CollectionCard({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const reduce = useReducedMotion();
-  const queryClient = useQueryClient();
   const router = useRouter();
   const { mutate: deleteCollection, isPending: isDeleting } =
     useDeleteCollection();
@@ -68,8 +66,8 @@ export default function CollectionCard({
 
   const handleDelete = () => {
     deleteCollection(collection.id, {
-      onSuccess: () =>
-        queryClient.invalidateQueries({ queryKey: ["collections"] }),
+      // Close the dialog on success; the hook already refreshes the list.
+      onSuccess: () => setDeleteOpen(false),
     });
   };
 

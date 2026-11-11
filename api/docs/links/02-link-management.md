@@ -190,15 +190,16 @@ sequenceDiagram
         alt no row deleted (missing or owned by another user)
             S-->>C: 404 Link not found
         else
-            S-->>C: 200 { success, statusCode, message, data: null }
+            S-->>C: 200 { success, statusCode, message, data: { id } }
         end
     end
 ```
 
 **Behavior notes**
 
-- Deleting is **not idempotent**: deleting the same id twice returns `404` the second time.
-- The response is the standard envelope with `data: null` — there is no deleted row in the response body.
+- Deleting is **not idempotent**: deleting the same id twice returns `404` the second time. The client is expected to treat that `404` as "already deleted" and refresh its list.
+- The response is the standard envelope with `data: { id }` — the id of the removed link, so the client never has to guess what it deleted.
+- The `404` message is a fixed string (`Link not found`). The raw id stays in the server log, it is never echoed back to the client.
 - Links are not counted on the collection; deleting a link never touches the collection row.
 
 ## Request summary
@@ -210,4 +211,4 @@ sequenceDiagram
 | `GET` | `/links/:id` | `200` link | `401`, `404` |
 | `PATCH` | `/links/:id` | `200` updated link | `400` invalid body / empty body, `401`, `404` |
 | `PATCH` | `/links/:id/favourite` | `200` updated link | `400` invalid body, `401`, `404` |
-| `DELETE` | `/links/:id` | `200` `data: null` | `401`, `404` |
+| `DELETE` | `/links/:id` | `200` `data: { id }` | `401`, `404` |

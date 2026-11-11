@@ -9,9 +9,9 @@ All logs come from `UsersService` (scoped logger `UsersService`).
 | Level | Event | Where | Example |
 | --- | --- | --- | --- |
 | `LOG` | Profile updated | `UsersService.update` | `Profile updated (id: ece2c162-...)` |
-| `LOG` | Account soft-deleted | `UsersService.softDelete` | `Account deleted (id: ece2c162-...)` |
+| `LOG` | Account deleted | `UsersService.deleteAccount` | `Account deleted (id: ece2c162-...) with 4 link(s) and 2 collection(s)` |
 | `WARN` | Profile update on missing/deleted user | `UsersService.update` | `Profile update blocked: user not found (id: ece2c162-...)` |
-| `WARN` | Delete on missing/already-deleted user | `UsersService.softDelete` | `Account delete blocked: user not found or already deleted (id: ece2c162-...)` |
+| `WARN` | Delete on missing/already-deleted user | `UsersService.deleteAccount` | `Account delete blocked: user not found or already deleted (id: ece2c162-...)` |
 | `WARN` | Empty-body profile update rejected (`400`) | `UsersService.update` | `Profile update no-op: no fields provided (id: ece2c162-...)` |
 
 ## Why these and not others

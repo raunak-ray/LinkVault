@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/motion/button/base";
 import {
   CenterMorphModal,
@@ -83,12 +83,38 @@ export default function ConfirmModal({
   const bodyId = `${fieldId}-body`;
   const hintId = `${fieldId}-hint`;
 
+  // A confirm action must fire exactly one request. `isPending` only turns
+  // true a tick after the click, so a second click in that window would
+  // dispatch a duplicate DELETE. The lock is taken synchronously in the submit
+  // handler and released once the parent reports the request settled.
+  const [locked, setLocked] = useState(false);
+  const lockedRef = useRef(false);
+  const isPendingRef = useRef(isPending);
+  isPendingRef.current = isPending;
+
   // Never carry a half-typed phrase into the next time the dialog opens.
   useEffect(() => {
     if (open) return;
     setTyped("");
     setTouched(false);
+    lockedRef.current = false;
+    setLocked(false);
   }, [open]);
+
+  // Release the lock once the mutation is no longer pending. The parent
+  // flips `isPending` to true a microtask after the click, so a zero-delay
+  // timer is enough to tell "still starting" from "already finished".
+  useEffect(() => {
+    if (!locked || isPending) return;
+
+    const timer = setTimeout(() => {
+      if (isPendingRef.current) return;
+      lockedRef.current = false;
+      setLocked(false);
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [locked, isPending]);
 
   // Case-insensitive on purpose: the phrase guards against misclicks, not
   // against someone who deliberately set out to destroy their own data.
@@ -99,10 +125,13 @@ export default function ConfirmModal({
   const hasContent = typed.trim().length > 0;
   const showsMismatch = Boolean(expected) && touched && hasContent && !matches;
   const danger = tone === "danger" && destructive;
+  const busy = isPending || locked;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!matches || isPending) return;
+    if (!matches || busy || lockedRef.current) return;
+    lockedRef.current = true;
+    setLocked(true);
     onConfirm();
   };
 
@@ -222,14 +251,14 @@ export default function ConfirmModal({
             <Button
               type="submit"
               variant="primary"
-              disabled={!matches || isPending}
+              disabled={!matches || busy}
               className={cn(
                 "w-full sm:w-auto",
                 danger &&
                   "bg-destructive text-destructive-foreground hover:bg-destructive/90",
               )}
             >
-              {isPending ? "Working…" : confirmLabel}
+              {busy ? "Working…" : confirmLabel}
             </Button>
           </div>
         </form>

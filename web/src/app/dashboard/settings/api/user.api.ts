@@ -8,7 +8,10 @@ export const userApi = {
     return res.data;
   },
   deleteMe: async () => {
-    const res = await api.delete<ApiSuccessResponse<null>>("/users/me");
+    const res =
+      await api.delete<
+        ApiSuccessResponse<{ deletedLinks: number; deletedCollections: number }>
+      >("/users/me");
     return res.data;
   },
 };

@@ -8,7 +8,7 @@ Profile management lives under `/users/*` and reuses the auth system for protect
 
 - Every endpoint is guarded by `AuthGuard` — a valid `Authorization: Bearer <accessToken>` header is required.
 - There are exactly two capabilities: **update profile** (`PATCH /users/me`) and **delete account** (`DELETE /users/me`).
-- Accounts are **soft deleted**: the row is flagged with `deleted_at`, never physically removed. All of the user's sessions are revoked in the same request.
+- Accounts are **hard deleted**: the user row, its links, its collections, its metadata and its sessions are all removed in one transaction, and the email is freed for re-registration.
 - Avatars are auto-generated at registration (DiceBear, seeded by email) and are **not** editable.
 - Registration also creates a default **General** collection for the user, inside the same transaction — see the [collections docs](../collections/README.md).
 
@@ -41,7 +41,7 @@ flowchart LR
 
 | Document | Covers |
 | --- | --- |
-| [01-overview.md](01-overview.md) | Components, data model, soft-delete invariants |
+| [01-overview.md](01-overview.md) | Components, data model, account-delete invariants |
 | [02-profile-management.md](02-profile-management.md) | Update profile, delete account — happy path and failures |
 | [03-observability.md](03-observability.md) | What is logged in the users module, where, and why |
 

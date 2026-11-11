@@ -242,7 +242,7 @@ export class LinksService {
       .limit(1);
 
     if (!link) {
-      throw new NotFoundException(`Link not found`);
+      throw new NotFoundException('Link not found');
     }
 
     await safeCacheSet(
@@ -284,7 +284,7 @@ export class LinksService {
 
     if (!link) {
       this.logger.warn(`Link update blocked: link not found (id: ${id})`);
-      throw new NotFoundException(`Link ${id} not found`);
+      throw new NotFoundException('Link not found');
     }
 
     this.logger.log(`Updated link ${id} for user ${userId}`);
@@ -330,7 +330,8 @@ export class LinksService {
 
     if (!link) {
       this.logger.warn(`Link ${id} not found for user ${userId}`);
-      throw new NotFoundException(`Link ${id} not found`);
+      // The id stays in the server log, never in the client-facing message.
+      throw new NotFoundException('Link not found');
     }
 
     const cacheKey = INDIVIDUAL_LINK_CACHE_KEY(userId, id);
@@ -347,6 +348,8 @@ export class LinksService {
     ]);
 
     this.logger.log(`Deleted link ${id} for user ${userId}`);
+
+    return { id: link.id };
   }
 
   async markFavourite(userId: string, id: string, input: MarkFavouriteDto) {
@@ -361,7 +364,7 @@ export class LinksService {
 
     if (!link) {
       this.logger.warn(`Link ${id} not found for user ${userId}`);
-      throw new NotFoundException(`Link ${id} not found`);
+      throw new NotFoundException('Link not found');
     }
 
     this.logger.log(

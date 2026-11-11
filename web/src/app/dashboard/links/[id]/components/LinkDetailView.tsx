@@ -207,7 +207,10 @@ export default function LinkDetailView({ id }: { id: string }) {
         onOpenChange={setDeleteOpen}
         onConfirm={() =>
           del(link.id, {
-            onSuccess: () => router.push("/dashboard/links"),
+            onSuccess: () => {
+              setDeleteOpen(false);
+              router.push("/dashboard/links");
+            },
           })
         }
         isPending={isDeleting}

@@ -48,7 +48,7 @@ sequenceDiagram
 
 ## Delete account (`DELETE /users/me`)
 
-Soft delete: flags the row with `deleted_at` and revokes every active refresh session. Returns the standard envelope with `data: null` (HTTP `200`).
+Hard delete — the account row and everything it owns are removed for good. There is no soft-delete flag and no recovery window.
 
 ```mermaid
 sequenceDiagram
@@ -56,8 +56,8 @@ sequenceDiagram
     participant C as Client
     participant G as AuthGuard
     participant U as UsersService
-    participant R as RefreshTokenService
     participant DB as PostgreSQL
+    participant R as Redis
 
     C->>G: DELETE /users/me + Bearer token
     alt missing / invalid / expired token
@@ -67,20 +67,27 @@ sequenceDiagram
         U->>DB: SELECT user WHERE id = sub AND deleted_at IS NULL
         DB-->>U: user | null
         alt user not found / already deleted
-            U-->>C: 200 { success, statusCode, message, data: null } (idempotent)
+            U-->>C: 200 { success, statusCode, message, data: { deletedLinks: 0, deletedCollections: 0 } } (idempotent)
         else user active
-            U->>DB: UPDATE tbl_user SET deleted_at = now() WHERE id = sub
-            U->>R: revokeAllForUser(sub)
-            R->>DB: UPDATE all active sessions -> revoked
-            U-->>C: 200 { success, statusCode, message, data: null }
+            U->>DB: BEGIN
+            U->>DB: DELETE FROM tbl_links WHERE user_id = sub
+            Note over DB: tbl_link_metadata cascades from tbl_links
+            U->>DB: DELETE FROM tbl_collection WHERE user_id = sub
+            U->>DB: DELETE FROM tbl_refresh_token WHERE user_id = sub
+            U->>DB: DELETE FROM tbl_user WHERE id = sub
+            U->>DB: COMMIT
+            U->>R: invalidate link/collection/dashboard cache for the user
+            U-->>C: 200 { success, statusCode, message, data: { deletedLinks, deletedCollections } }
         end
     end
 ```
 
 **Behavior notes**
 
-- **Idempotent by design**: deleting an already-deleted (or unknown) account still succeeds — a double-click or a stale token from a deleted account cannot cause an error. The response is `200` with `data: null` either way; a warning is logged server-side when nothing was actually deleted.
-- **Immediate effect on sessions**: all refresh tokens are revoked in the same request, so the next refresh attempt fails with `401`. The client should drop local state and redirect to login.
-- **Access token grace period**: the access token remains cryptographically valid for up to its TTL (15m), but any protected lookup (`/auth/me`, profile routes) returns `404` because the user is filtered out. This trade-off is shared with the auth system — see [auth security trade-offs](../auth/05-security.md).
-- **After deletion**: login fails with the standard `401 Invalid credentials` (same dummy-hash timing defense as auth), and the email can be registered again.
-- There is **no way to restore** a deleted account from the API — restore is an out-of-band database operation only.
+- **Idempotent by design**: deleting an already-deleted (or unknown) account still succeeds — a double-click or a stale token from a deleted account cannot cause an error. The response is `200` either way; a warning is logged server-side when nothing was actually deleted.
+- **The order inside the transaction is load-bearing**: `tbl_links` references `tbl_collection` (`ON DELETE no action`) and both reference `tbl_user` (`ON DELETE no action`), so links have to go first, then collections, then the user row. `tbl_link_metadata` cascades from `tbl_links` and `tbl_refresh_token` cascades from `tbl_user`.
+- **Everything the account owned is really gone**: links, saved metadata, collections and refresh sessions. The response reports how many links and collections were removed.
+- **The email is freed for re-registration**: the user row is deleted, so the unique `tbl_user.email` constraint no longer holds the address. This is why the delete is a hard delete rather than a `deleted_at` flag.
+- **Access dies immediately**: with the row gone, `/auth/me` answers `404` and every link/collection route answers with an empty result — there is no access-token grace period any more.
+- **The cached entries are dropped**: the user's link, collection and dashboard cache entries are invalidated in the same request, so a later account that reuses the address never sees the previous owner's data.
+- **There is no way to restore a deleted account** from the API — restore is an out-of-band database operation only.

@@ -1,8 +1,18 @@
-import { Job } from 'bullmq';
-import { Injectable, Logger } from '@nestjs/common';
-import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { Job, Queue } from 'bullmq';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import {
+  InjectQueue,
+  OnWorkerEvent,
+  Processor,
+  WorkerHost,
+} from '@nestjs/bullmq';
 
-import { METADATA_QUEUE, METADATA_WORKER_CONCURRENCY } from './constants';
+import {
+  METADATA_DRAIN_DELAY,
+  METADATA_QUEUE,
+  METADATA_STALLED_INTERVAL,
+  METADATA_WORKER_CONCURRENCY,
+} from './constants';
 import { MetadataJobData } from './interfaces/metadata-job.interface';
 import {
   MetadataFetcherService,
@@ -14,17 +24,79 @@ import { MetadataService } from './metadata.service';
 @Injectable()
 @Processor(
   { name: METADATA_QUEUE },
-  { concurrency: METADATA_WORKER_CONCURRENCY },
+  {
+    concurrency: METADATA_WORKER_CONCURRENCY,
+    drainDelay: METADATA_DRAIN_DELAY,
+    stalledInterval: METADATA_STALLED_INTERVAL,
+    skipStalledCheck: true,
+  },
 )
-export class MetadataProcessor extends WorkerHost {
+export class MetadataProcessor
+  extends WorkerHost
+  implements OnApplicationBootstrap
+{
   private readonly logger = new Logger(MetadataProcessor.name);
 
   constructor(
+    @InjectQueue(METADATA_QUEUE)
+    private readonly queue: Queue<MetadataJobData>,
     private readonly fetcher: MetadataFetcherService,
     private readonly extractor: MetadataExtractorService,
     private readonly metadataService: MetadataService,
   ) {
     super();
+  }
+
+  async onApplicationBootstrap() {
+    try {
+      const counts = await this.queue.getJobCounts(
+        'waiting',
+        'active',
+        'delayed',
+      );
+      if (counts.waiting === 0 && counts.active === 0 && counts.delayed === 0) {
+        this.logger.log(
+          'Queue has no pending jobs on startup; pausing worker to eliminate idle Redis polling.',
+        );
+        await this.worker.pause();
+      } else {
+        this.logger.log(
+          `Queue has pending jobs on startup (${counts.waiting} waiting, ${counts.active} active, ${counts.delayed} delayed); worker active.`,
+        );
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Failed to inspect queue on startup: ${(error as Error).message}. Worker remains in default state.`,
+      );
+    }
+  }
+
+  async resumeWorker(): Promise<void> {
+    if (this.worker.isPaused()) {
+      this.logger.log('New job enqueued; resuming metadata worker.');
+      await this.worker.resume();
+    }
+  }
+
+  @OnWorkerEvent('drained')
+  async onDrained() {
+    try {
+      const counts = await this.queue.getJobCounts(
+        'waiting',
+        'active',
+        'delayed',
+      );
+      if (counts.waiting === 0 && counts.active === 0 && counts.delayed === 0) {
+        this.logger.log(
+          'Metadata queue drained with no remaining jobs; pausing worker to prevent Redis polling.',
+        );
+        await this.worker.pause();
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Failed to inspect queue on drained: ${(error as Error).message}`,
+      );
+    }
   }
 
   async process(job: Job<MetadataJobData>): Promise<void> {

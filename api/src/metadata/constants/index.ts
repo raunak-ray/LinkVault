@@ -4,6 +4,10 @@ export const METADATA_JOB = 'extract';
 
 export const METADATA_WORKER_CONCURRENCY = 3;
 
+export const METADATA_DRAIN_DELAY = 30;
+
+export const METADATA_STALLED_INTERVAL = 300_000;
+
 export const METADATA_FETCH_TIMEOUT_MS = 10_000;
 
 export const METADATA_JOB_OPTIONS = {

@@ -170,15 +170,16 @@ sequenceDiagram
         alt no row deleted (missing or owned by another user)
             S-->>C: 404 Collection not found
         else
-            S-->>C: 200 { success, statusCode, message, data: null }
+            S-->>C: 200 { success, statusCode, message, data: { deletedLinks } }
         end
     end
 ```
 
 **Behavior notes**
 
-- Unlike account deletion (`DELETE /users/me`), deleting a collection is **not idempotent**: deleting the same id twice returns `404` the second time.
-- The response is the standard envelope with `data: null` — there is no deleted row in the response body.
+- Deleting a collection is **not idempotent**: deleting the same id twice returns `404` the second time. The client treats that `404` as "already deleted" and refreshes its list.
+- The response is the standard envelope with `data: { deletedLinks }` — the number of links that were removed together with the collection (a link can never exist without its collection).
+- The `404` message is a fixed string (`Collection not found`); the raw id stays in the server log.
 
 ## Request summary
 
@@ -188,4 +189,4 @@ sequenceDiagram
 | `GET` | `/collections` | `200` `{ data, meta }` | `400` invalid `page`/`limit`, `401` |
 | `GET` | `/collections/:id` | `200` collection | `401`, `404` |
 | `PATCH` | `/collections/:id` | `200` updated collection | `400` invalid body, `401`, `404` |
-| `DELETE` | `/collections/:id` | `200` `data: null` | `401`, `404` |
+| `DELETE` | `/collections/:id` | `200` `data: { deletedLinks }` | `401`, `404` |
