@@ -1,7 +1,9 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Pool } from 'pg';
+
 import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { pool } from 'src/config/db';
 
 @Injectable()
 export class DbProvider implements OnModuleDestroy {
@@ -10,11 +12,7 @@ export class DbProvider implements OnModuleDestroy {
   readonly db: NodePgDatabase;
 
   constructor(private readonly configService: ConfigService) {
-    const dbUrl = this.configService.getOrThrow<string>('DB_URL');
-
-    this.pool = new Pool({
-      connectionString: dbUrl,
-    });
+    this.pool = pool;
 
     this.pool.on('error', (err) => {
       this.logger.error(`Database pool error: ${err.message}`);

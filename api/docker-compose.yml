@@ -1,0 +1,26 @@
+services:
+  redis:
+    image: redis:latest
+    container_name: redis-linkvault
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: ["redis-server", "--appendonly", "yes"]
+
+  postgres:
+    image: postgres:latest
+    container_name: postgres-linkvault
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: linkvault
+      POSTGRES_PASSWORD: linkvault123
+      POSTGRES_DB: linkvault
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+
+volumes:
+  redis-data:
+  postgres-data:

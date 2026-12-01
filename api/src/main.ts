@@ -7,7 +7,9 @@ import type { Express } from 'express';
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    bodyParser: false,
+  });
   const PORT = process.env.PORT ?? 5050;
 
   app.use(cookieParser());
